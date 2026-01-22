@@ -176,6 +176,22 @@ export namespace LLM {
         execute: async () => ({ output: "", title: "", metadata: {} }),
       })
     }
+    if (cfg.experimental?.log_model_io) {
+      l.info("request", {
+        sessionID: input.sessionID,
+        agent: input.agent.name,
+        providerID: input.model.providerID,
+        modelID: input.model.id,
+        system,
+        messages: input.messages,
+        tools: Object.keys(tools),
+        temperature: params.temperature,
+        topP: params.topP,
+        topK: params.topK,
+        maxOutputTokens,
+        options: params.options,
+      })
+    }
 
     return streamText({
       onError(error) {
