@@ -1075,6 +1075,10 @@ export namespace Config {
             .boolean()
             .optional()
             .describe("Enable OpenTelemetry spans for AI SDK calls (using the 'experimental_telemetry' flag)"),
+          log_model_io: z
+            .boolean()
+            .optional()
+            .describe("Log model prompts and responses for debugging"),
           primary_tools: z
             .array(z.string())
             .optional()

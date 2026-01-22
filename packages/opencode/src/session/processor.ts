@@ -45,7 +45,9 @@ export namespace SessionProcessor {
       async process(streamInput: LLM.StreamInput) {
         log.info("process")
         needsCompaction = false
-        const shouldBreak = (await Config.get()).experimental?.continue_loop_on_deny !== true
+        const cfg = await Config.get()
+        const shouldBreak = cfg.experimental?.continue_loop_on_deny !== true
+        const logModelIO = cfg.experimental?.log_model_io === true
         while (true) {
           try {
             let currentText: MessageV2.TextPart | undefined
@@ -56,10 +58,30 @@ export namespace SessionProcessor {
               input.abort.throwIfAborted()
               switch (value.type) {
                 case "start":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                    })
+                  }
                   SessionStatus.set(input.sessionID, { type: "busy" })
                   break
 
                 case "reasoning-start":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   if (value.id in reasoningMap) {
                     continue
                   }
@@ -77,6 +99,18 @@ export namespace SessionProcessor {
                   break
 
                 case "reasoning-delta":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                      text: value.text,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   if (value.id in reasoningMap) {
                     const part = reasoningMap[value.id]
                     part.text += value.text
@@ -86,6 +120,17 @@ export namespace SessionProcessor {
                   break
 
                 case "reasoning-end":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   if (value.id in reasoningMap) {
                     const part = reasoningMap[value.id]
                     part.text = part.text.trimEnd()
@@ -101,6 +146,17 @@ export namespace SessionProcessor {
                   break
 
                 case "tool-input-start":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                      tool: value.toolName,
+                    })
+                  }
                   const part = await Session.updatePart({
                     id: toolcalls[value.id]?.id ?? Identifier.ascending("part"),
                     messageID: input.assistantMessage.id,
@@ -118,12 +174,46 @@ export namespace SessionProcessor {
                   break
 
                 case "tool-input-delta":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                      text: value.text,
+                    })
+                  }
                   break
 
                 case "tool-input-end":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      id: value.id,
+                    })
+                  }
                   break
 
                 case "tool-call": {
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      tool: value.toolName,
+                      input: value.input,
+                      toolCallId: value.toolCallId,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   const match = toolcalls[value.toolCallId]
                   if (match) {
                     const part = await Session.updatePart({
@@ -170,6 +260,18 @@ export namespace SessionProcessor {
                   break
                 }
                 case "tool-result": {
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      toolCallId: value.toolCallId,
+                      input: value.input,
+                      output: value.output,
+                    })
+                  }
                   const match = toolcalls[value.toolCallId]
                   if (match && match.state.status === "running") {
                     await Session.updatePart({
@@ -194,6 +296,18 @@ export namespace SessionProcessor {
                 }
 
                 case "tool-error": {
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      toolCallId: value.toolCallId,
+                      input: value.input,
+                      error: value.error,
+                    })
+                  }
                   const match = toolcalls[value.toolCallId]
                   if (match && match.state.status === "running") {
                     await Session.updatePart({
@@ -220,9 +334,28 @@ export namespace SessionProcessor {
                   break
                 }
                 case "error":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      error: value.error,
+                    })
+                  }
                   throw value.error
 
                 case "start-step":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                    })
+                  }
                   snapshot = await Snapshot.track()
                   await Session.updatePart({
                     id: Identifier.ascending("part"),
@@ -234,6 +367,18 @@ export namespace SessionProcessor {
                   break
 
                 case "finish-step":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      finishReason: value.finishReason,
+                      usage: value.usage,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   const usage = Session.getUsage({
                     model: input.model,
                     usage: value.usage,
@@ -277,6 +422,16 @@ export namespace SessionProcessor {
                   break
 
                 case "text-start":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   currentText = {
                     id: Identifier.ascending("part"),
                     messageID: input.assistantMessage.id,
@@ -291,6 +446,17 @@ export namespace SessionProcessor {
                   break
 
                 case "text-delta":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      text: value.text,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   if (currentText) {
                     currentText.text += value.text
                     if (value.providerMetadata) currentText.metadata = value.providerMetadata
@@ -303,6 +469,16 @@ export namespace SessionProcessor {
                   break
 
                 case "text-end":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                      metadata: value.providerMetadata,
+                    })
+                  }
                   if (currentText) {
                     currentText.text = currentText.text.trimEnd()
                     const textOutput = await Plugin.trigger(
@@ -326,6 +502,15 @@ export namespace SessionProcessor {
                   break
 
                 case "finish":
+                  if (logModelIO) {
+                    log.info("response", {
+                      type: value.type,
+                      sessionID: input.sessionID,
+                      agent: input.assistantMessage.agent,
+                      providerID: input.model.providerID,
+                      modelID: input.model.id,
+                    })
+                  }
                   break
 
                 default:
